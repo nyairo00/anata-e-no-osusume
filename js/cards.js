@@ -160,7 +160,8 @@ export class CardField {
     if (!cand.length) return null;
     let c = cand[Math.floor(this.rand() * cand.length)];
     if (near) {
-      const d = (k) => Math.hypot(k.dir.yaw - near.yaw, k.dir.pitch - near.pitch);
+      const dy = (k) => { const x = k.dir.yaw - near.yaw; return Math.atan2(Math.sin(x), Math.cos(x)); };
+      const d = (k) => Math.hypot(dy(k), k.dir.pitch - near.pitch);
       c = cand.reduce((a, b) => (d(a) <= d(b) ? a : b));
     }
     this.select(c.id, 'auto');

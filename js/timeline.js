@@ -2,8 +2,8 @@
 
 export const CHAPTERS = [
   { id: 'c1', start: 0, end: 40 },   // 選ぶ（背面カメラ）
-  { id: 'c2', start: 40, end: 85 },  // 先回り（前面カメラ）
-  { id: 'c3', start: 85, end: 105 }, // 飽和
+  { id: 'c2', start: 40, end: 85 },  // 先回り（背面カメラのまま、周りにも増える）
+  { id: 'c3', start: 85, end: 105 }, // 飽和（どこを向いてもUIに囲まれる）
 ];
 export const WHITE_START = 105;  // ここから約4秒で白くなる
 export const WHITE_SECONDS = 4;

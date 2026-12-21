@@ -5,7 +5,6 @@ import { FaceDownDetector } from './facedown.js';
 import { mountNotify } from './notify.js';
 import { createView, wrapAngle } from './view.js';
 import { dirToScreen, halfFovX } from './projection.js';
-import { createHeadTracker, preloadFaceModel, amplify } from './headpose.js';
 import { CardField } from './cards.js';
 import { Stats, resultCopy } from './stats.js';
 import { chapterAt, spawnInterval, autoInterval, WHITE_START, WHITE_SECONDS } from './timeline.js';
@@ -138,7 +137,6 @@ function startStory() {
   run.raf = requestAnimationFrame(loop);
   sfx.setMaster(masterAt(0));
   sfx.drone(true);
-  preloadFaceModel(); // 第2章の顔の解析を、第1章の間に読み込んでおく
 }
 
 /** 傾きセンサーで見回す。届かなければ、なぞって見回す。 */
@@ -166,15 +164,15 @@ function enterChapter(ch) {
     field.set({ ttl: 5.2, badgeRate: 0, size: 1 });
     hint('浮かんだUIを、中央の円に入れてタップで「選ぶ」。指ではじくと「払う」。', 9000);
   } else if (ch === 'c2') {
-    setupFront();
+    setupSurround();
   } else if (ch === 'c3') {
-    if (!run.c2base) setupFront();
-    field.set({ ttl: Infinity, keepPicked: true, badgeRate: 0.5, size: 1.1, interrupt: true, wide: 0 });
+    if (!run.surround) setupSurround();
+    field.set({ ttl: Infinity, keepPicked: true, badgeRate: 0.5, size: 1.1, interrupt: true, wide: 0.6 });
+    field.cap = 96; // 周り360°を埋めるので、上限を広げる
     run.nextAuto = Math.min(run.nextAuto, 86);
     hint('');
     $('choice').classList.add('on');
   } else if (ch === 'white') {
-    if (!run.c2base) setupFront();
     hint('');
     $('reticle').classList.add('off');
     const w = $('white');
@@ -183,80 +181,25 @@ function enterChapter(ch) {
   }
 }
 
-/** 第2章のはじめ: カードを入れ替え、前面カメラへ */
-function setupFront() {
+/**
+ * 第2章のはじめ: カードを入れ替える。カメラは背面のまま（一人称視点）。
+ * ここからは、見ている方向の先回りと、周り（横・後ろ）にもUIが増えていき、だんだん囲まれる。
+ */
+function setupSurround() {
   const { field } = run;
   hideToast();
   field.clear();
-  field.set({ ttl: 4.2, badgeRate: 0.45, size: 1, interrupt: true, wide: 0 });
-  run.c2base = { ...run.view.get() };
-  run.prevGaze = { yaw: 0, pitch: 0 };
+  field.set({ ttl: 4.2, badgeRate: 0.45, size: 1, interrupt: true, wide: 0.5 });
+  run.surround = true;
+  run.prevLook = { ...run.view.get() };
   run.nextAuto = 50; run.nextArrow = 46;
-  switchToFront();
+  hint('周りを、ゆっくり見回してみてください。', 7000);
 }
 
-// 顔の向きの符号。前面カメラは左右反転して映すので、体験者が右を向く → 画面の右。
-// 実機で逆に感じたら、ここの符号を入れ替える（docs/device-checklist.md）。
-const HEAD_YAW_SIGN = -1, HEAD_PITCH_SIGN = -1;
-const HEAD_GAIN = { yaw: 5, pitch: 5 };  // 小さな首振りを大きく
-const TILT_GAIN = { yaw: 2.5, pitch: 2.5 };
+const rnd = (a, b) => a + Math.random() * (b - a);
+/** 周りのどこか（横や後ろも含む）の方向 */
+const anywhere = (look) => ({ yaw: look.yaw + rnd(-Math.PI, Math.PI), pitch: rnd(-0.5, 0.6) });
 
-/** 第1章 → 第2章: 背面カメラを止めてから、前面カメラを開く。切り替えの間は、直前の景色をぼかして残す。 */
-async function switchToFront() {
-  const v = $('cam'), cv = $('freeze');
-  try {
-    cv.width = v.videoWidth || 360; cv.height = v.videoHeight || 640;
-    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-  } catch { /* 映像がまだ無いときは、背景画像のまま */ }
-  cv.classList.add('on');
-  run.timers.push(setTimeout(() => cv.classList.remove('on'), 4000)); // 開くのが遅くても、ぼかしは残さない
-  stopStream(session.stream); session.stream = null;
-  const gen = claimCamera(), myRun = run;
-  const tr = await createHeadTracker({ video: v });
-  if (!stillMine(gen) || run !== myRun) { tr.stop(); return; }
-  run.head = tr;
-  if (tr.stream) {
-    run.hadFront = true;
-    session.stream = tr.stream;
-    attachStream(tr.stream, { mirror: true });
-    v.addEventListener('playing', () => cv.classList.remove('on'), { once: true });
-    hint('顔を、ゆっくり左右に向けてみてください。', 7000);
-  } else {
-    v.srcObject = null;
-    cv.classList.remove('on');
-    tiltHint();
-  }
-}
-
-/** 顔ではなく傾きで動いていることを伝える（1回だけ） */
-function tiltHint() {
-  if (run.saidTilt) return;
-  run.saidTilt = true;
-  hint('スマホを、ゆっくり左右に傾けてみてください。', 7000);
-}
-
-/** 第2章以降の「視線」。顔の向き → だめなら傾き。画面上の方向として返す（view は常に正面）。 */
-function gazeDir() {
-  const v = vp();
-  const hx = halfFovX(v) * 0.85, hy = v.fovY / 2 * 0.85;
-  const h = run.head?.read() ?? null;
-  let g;
-  if (h) {
-    g = amplify({ yaw: HEAD_YAW_SIGN * h.yaw, pitch: HEAD_PITCH_SIGN * h.pitch }, HEAD_GAIN, 1);
-    run.mode = 'face';
-    run.tiltSince = null;
-  } else {
-    const look = run.view.get();
-    g = amplify({ yaw: wrapAngle(look.yaw - run.c2base.yaw), pitch: look.pitch - run.c2base.pitch }, TILT_GAIN, 1);
-    run.mode = 'tilt';
-    // 顔が取れない状態が続いたら（モデルが読めない・重い・顔が映らない）、傾けるよう案内する
-    run.tiltSince ??= clock.now();
-    if (clock.now() - run.tiltSince > 2.5) tiltHint();
-  }
-  return { yaw: g.yaw * hx, pitch: g.pitch * hy };
-}
-
-const FRONT = { yaw: 0, pitch: 0 };
 
 function loop(now) {
   if (!run) return;
@@ -285,38 +228,31 @@ function loop(now) {
     return;
   }
   if (ch === 'c2' || ch === 'c3') {
-    const gaze = gazeDir();
-    // 視線の動きの少し先に、先回りして出す
-    const lead = { yaw: gaze.yaw + (gaze.yaw - run.prevGaze.yaw) * 8, pitch: gaze.pitch + (gaze.pitch - run.prevGaze.pitch) * 8 };
-    run.prevGaze = gaze;
+    // 見回す動きの少し先に、先回りして出す
+    const lead = { yaw: look.yaw + wrapAngle(look.yaw - run.prevLook.yaw) * 8, pitch: look.pitch + (look.pitch - run.prevLook.pitch) * 8 };
+    run.prevLook = { ...look };
     const v = vp();
-    const gp = dirToScreen(gaze, FRONT, v);
-    $('reticle').style.transform = `translate(${gp.x - v.w / 2}px,${gp.y - v.h / 2}px)`;
     if (t >= run.nextSpawn) {
-      if (ch === 'c3' && Math.random() < 0.55) {
-        // 画面のあちこちを埋めていく
-        const hx = halfFovX(v), hy = v.fovY / 2;
-        run.field.spawnAhead({ yaw: (Math.random() * 2 - 1) * hx, pitch: (Math.random() * 2 - 1) * hy });
-      } else if (Math.random() < 0.7) run.field.spawnAhead(lead);
+      if (Math.random() < 0.7) run.field.spawnAhead(lead);
       else run.field.spawn(null);
+      // 第3章: 見ていない横や後ろにも積もっていき、どこを向いてもUIがある
+      if (ch === 'c3') run.field.spawnAhead(anywhere(look));
       sfx.blip(ch === 'c3' ? 494 : 880);
       run.nextSpawn = t + spawnInterval(t);
     }
     if (t >= run.nextArrow) {
-      const lp = dirToScreen(lead, FRONT, v);
-      run.field.nextArrow(Math.max(60, Math.min(v.w - 60, lp.x + 30)), Math.max(120, Math.min(v.h - 120, lp.y + 90)));
+      const lp = dirToScreen(lead, look, v);
+      const lx = lp.visible ? lp.x : v.w / 2, ly = lp.visible ? lp.y : v.h / 2;
+      run.field.nextArrow(Math.max(60, Math.min(v.w - 60, lx + 30)), Math.max(120, Math.min(v.h - 120, ly + 90)));
       run.nextArrow = t + 4.5;
     }
-    if (t >= run.nextAuto) { run.field.autoPick(gaze); run.nextAuto = t + autoInterval(t); }
-    run.field.update(dt, FRONT, t, gp);
-    return;
+    if (t >= run.nextAuto) { run.field.autoPick(look); run.nextAuto = t + autoInterval(t); }
   }
   run.field.update(dt, look, t);
 }
 
 /** 白くなりきった: カメラを止める（最後の選択は Task 7） */
 function afterWhite() {
-  run.head?.stop(); run.head = null;
   stopStream(session?.stream); if (session) session.stream = null;
   $('cam').srcObject = null;
   run.field.clear();
@@ -448,7 +384,6 @@ function stopRun() {
   cancelAnimationFrame(run.raf);
   run.timers.forEach(clearTimeout);
   run.view.stop();
-  run.head?.stop();
   run.field.clear();
   $('freeze').classList.remove('on');
   $('reticle').style.transform = '';
@@ -479,20 +414,12 @@ document.addEventListener('visibilitychange', async () => {
   if (!session) return;
   // iPhoneでは、隠れている間にカメラが止まることがある → 開き直す
   const ch = run?.chapter;
-  const needBack = (!run && document.body.dataset.screen === 'notify') || (run && (!ch || ch === 'c1'));
+  const needBack = (!run && document.body.dataset.screen === 'notify') || (run && ch !== 'white');
   if (needBack && ended(session.stream)) {
     const gen = claimCamera();
     const s = await backCamera();
     if (!stillMine(gen)) { stopStream(s); return; }
     if (s) { session.stream = s; attachStream(s); }
-  } else if ((ch === 'c2' || ch === 'c3') && run.hadFront && run.head && ended(session.stream)) {
-    // 前面カメラが一度は使えていたときだけ（使えない端末で、許可を何度も聞かない）
-    const gen = claimCamera(), myRun = run;
-    run.head.stop(); run.head = null;
-    const tr = await createHeadTracker({ video: $('cam') });
-    if (!stillMine(gen) || run !== myRun) { tr.stop(); return; }
-    run.head = tr;
-    if (tr.stream) { session.stream = tr.stream; attachStream(tr.stream, { mirror: true }); }
   }
 });
 
@@ -525,7 +452,12 @@ onQuit(() => {
 window.__t = () => clock.now();
 window.__jump = (s) => clock.jump(s);
 window.__view = () => run?.view.get() ?? null;
-window.__mode = () => run?.mode ?? null;
+// 視界の外（横・後ろ）に浮かんでいるカードの数
+window.__around = () => {
+  if (!run) return 0;
+  const look = run.view.get(), hx = halfFovX(vp());
+  return [...run.field.cards.values()].filter((c) => !c.out && Math.abs(wrapAngle(c.dir.yaw - look.yaw)) > hx).length;
+};
 $('quit').addEventListener('click', () => quit());
 
 if (isDesktop(navigator.userAgent, navigator.maxTouchPoints || 0) && !new URLSearchParams(location.search).has('phone')) {

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>あなたへのおすすめ 体験</title>
+<meta name="claude:search" content="スマホで遊ぶ約45秒の体験ページ。画面に次々と現れる情報UIをタップで選び、はじいて払う。やがてUIが指の先に先回りして現れ、画面が情報で埋まり、白くなって終わる。最後に自分が選んだ数と、指が勝手に選んだ数が出る。映像作品『あなたへのおすすめ』の体験版。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+<style>
+/* 単一の世界観: 暗い道の映像の上に、白縁のUI画像が積もる。アクセントは青1色、警告は赤 */
+:root{--ink:#111214;--paper:#f6f6f3;--accent:#2457e6;--hot:#e5322d;--mute:#6b6d73;--shade:rgba(8,9,12,.62);
+--font:'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0c0e;color:#fff;font-family:var(--font);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;background:#1a1c20 url(../bg_s.jpg) center/cover no-repeat;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+.card{position:absolute;transform:rotate(var(--r,0deg));cursor:pointer;will-change:transform,opacity}
+.card .in{width:100%}
+.card img{display:block;width:100%;height:auto;border:4px solid #fff;border-radius:3px;box-shadow:0 8px 22px rgba(0,0,0,.38);pointer-events:none;-webkit-user-drag:none}
+.card.pop{animation:pop .28s ease-out backwards}
+.card.creep .in{animation:creep 8s linear forwards}
+.card.picked img{outline:4px solid var(--accent);outline-offset:2px}
+.card[data-b]::before{content:attr(data-b);position:absolute;left:-6px;top:-8px;z-index:2;background:var(--hot);color:#fff;font-weight:900;font-size:13px;line-height:1;padding:5px 8px;border-radius:3px;transform:rotate(-4deg)}
+.card.out{transition:opacity .25s ease-out,transform .35s ease-in;opacity:0;pointer-events:none}
+.nxt{position:absolute;z-index:3;background:#fff;color:var(--ink);font-weight:900;font-size:22px;padding:10px 18px;border-radius:999px;box-shadow:0 8px 22px rgba(0,0,0,.4);animation:pop .25s ease-out backwards}
+.fl{position:absolute;z-index:5;color:#fff;font-weight:900;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.7);pointer-events:none;animation:rise .8s ease-out forwards}
+.rip{position:absolute;z-index:4;width:70px;height:70px;margin:-35px 0 0 -35px;border:4px solid var(--accent);border-radius:50%;pointer-events:none;animation:rip .5s ease-out forwards}
+@keyframes pop{from{transform:rotate(var(--r,0deg)) scale(.4);opacity:0}70%{transform:rotate(var(--r,0deg)) scale(1.06);opacity:1}to{transform:rotate(var(--r,0deg)) scale(1)}}
+@keyframes creep{from{transform:scale(1)}to{transform:scale(1.32)}}
+@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-46px);opacity:0}}
+@keyframes rip{from{transform:scale(.4);opacity:1}to{transform:scale(1.5);opacity:0}}
+</style>
+<main id="stage" aria-label="体験の画面"></main>
+
+<style>
+#hud{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;pointer-events:none;opacity:0;transition:opacity .4s}
+#hud.on{opacity:1}
+#hud .k{font-size:13px;font-weight:700;letter-spacing:.08em;background:var(--shade);padding:7px 12px;border-radius:999px}
+#hud .v{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;background:var(--shade);padding:4px 14px;border-radius:999px}
+#hint{position:fixed;left:0;right:0;bottom:0;z-index:20;text-align:center;padding:14px 20px calc(env(safe-area-inset-bottom) + 22px);font-size:15px;font-weight:700;line-height:1.6;text-shadow:0 1px 8px rgba(0,0,0,.8);pointer-events:none;opacity:0;transition:opacity .5s}
+#hint.on{opacity:1}
+#choice{position:fixed;left:50%;top:46%;z-index:30;width:min(86vw,420px);transform:translate(-50%,-50%) scale(.9);background:#fff;color:var(--ink);text-align:center;padding:26px 18px 22px;border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .5s,transform .5s}
+#choice.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#choice b{display:block;font-size:30px;font-weight:900;line-height:1.3}
+#choice span{display:block;margin-top:8px;font-size:17px;font-weight:700;color:var(--accent)}
+#white{position:fixed;inset:0;z-index:40;background:#fff;opacity:0;pointer-events:none}
+</style>
+<div id="hud" aria-live="off"><div class="k">あなたの意思</div><div class="v" id="pt">+0 pt</div></div>
+<div id="hint"></div>
+<div id="choice"><b>あなたが選びました</b><span>あなたの意思 +10pt</span></div>
+<div id="white"></div>
+
+<style>
+.screen{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:calc(env(safe-area-inset-top) + 28px) 28px calc(env(safe-area-inset-bottom) + 28px)}
+#intro{background:linear-gradient(rgba(8,9,12,.72),rgba(8,9,12,.86)),url(../bg_s.jpg) center/cover}
+#result{background:var(--paper);color:var(--ink);opacity:0;pointer-events:none;transition:opacity 1.4s;overflow-y:auto;justify-content:flex-start}
+#result.on{opacity:1;pointer-events:auto}
+.screen.off{display:none}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.14em;color:#b9bcc4}
+#result .eyebrow{color:var(--mute)}
+h1{margin:0;font-size:clamp(40px,13vw,60px);line-height:1.12;font-weight:900;letter-spacing:.01em;text-wrap:balance}
+.lead{margin:0;font-size:17px;line-height:1.85;font-weight:500;max-width:30em;text-wrap:pretty}
+.how{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none;font-size:15px;font-weight:700}
+.how li{display:flex;gap:10px;align-items:baseline}
+.how em{font-style:normal;background:#fff;color:var(--ink);font-size:12px;font-weight:900;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{appearance:none;border:0;cursor:pointer;background:var(--accent);color:#fff;font-weight:900;font-size:19px;padding:16px 28px;border-radius:999px;min-height:52px}
+.btn:focus-visible,.ghost:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn.alt{background:var(--ink)}
+.ghost{appearance:none;cursor:pointer;background:transparent;border:2px solid #fff;font-weight:700;font-size:15px;padding:10px 18px;border-radius:999px;min-height:44px}
+.note{margin:0;font-size:13px;color:#b9bcc4}
+#result h2{margin:0;font-size:clamp(28px,8.5vw,40px);line-height:1.35;font-weight:900;text-wrap:balance}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.stat{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:12px 8px;text-align:center}
+.stat b{display:block;font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{display:block;margin-top:6px;font-size:12px;font-weight:700;line-height:1.4;color:var(--mute)}
+.stat.me b{color:var(--hot)}
+.cap{margin:0;font-size:13px;color:var(--mute);line-height:1.7}
+</style>
+<section id="intro" class="screen" aria-labelledby="ttl">
+  <p id="nocam" role="status" hidden style="margin:0;background:#fff;color:#111214;font-weight:700;font-size:15px;line-height:1.6;padding:12px 14px;border-radius:10px">カメラが使えないため、カメラを使わない「2D版」で体験します。<a href="../" style="color:#2457e6">カメラ版に戻る</a></p>
+  <div class="eyebrow">映像作品の体験版 / 約45秒</div>
+  <h1 id="ttl">あなたへの<br>おすすめ</h1>
+  <p class="lead">スマホの電源が切れた瞬間、目の前に情報が浮かびはじめます。気になるものを、自分で選んでください。</p>
+  <ul class="how">
+    <li><em>選ぶ</em>画面のものを、タップする</li>
+    <li><em>払う</em>いらないものを、指ではじく</li>
+  </ul>
+  <div class="row">
+    <button class="btn" id="go" type="button">はじめる</button>
+    <button class="ghost" id="snd" type="button" aria-pressed="true">音：あり</button>
+  </div>
+  <p class="note">音が出ます。画面を縦にして、指で触れて進めます。</p>
+</section>
+<section id="result" class="screen" aria-live="polite">
+  <div class="eyebrow">体験おわり</div>
+  <h2>選んでいたのは、あなたですか。</h2>
+  <div class="stats" role="list">
+    <div class="stat" role="listitem"><b id="s1">0</b><span>自分で選んだ数</span></div>
+    <div class="stat" role="listitem"><b id="s2">0</b><span>払いのけた数</span></div>
+    <div class="stat me" role="listitem"><b id="s3">0</b><span>指が勝手に選んだ数</span></div>
+  </div>
+  <p class="lead" id="msg"></p>
+  <p class="lead">探している間に、目の前にあるものを見逃してはいませんか。</p>
+  <div class="row"><button class="btn alt" id="again" type="button">もう一度</button></div>
+  <p class="cap">映像作品『あなたへのおすすめ』の体験版です。映像では、この続きを見ることができます。</p>
+</section>
+
+<script>
+(function(){
+var LIST=[{"n": "u00.webp", "w": 510, "h": 383}, {"n": "u01.webp", "w": 520, "h": 277}, {"n": "u02.webp", "w": 512, "h": 512}, {"n": "u03.webp", "w": 520, "h": 238}, {"n": "u04.webp", "w": 520, "h": 217}, {"n": "u05.webp", "w": 390, "h": 520}, {"n": "u06.webp", "w": 354, "h": 520}, {"n": "u07.webp", "w": 520, "h": 473}, {"n": "u08.webp", "w": 294, "h": 520}, {"n": "u09.webp", "w": 520, "h": 469}, {"n": "u10.webp", "w": 520, "h": 341}, {"n": "u11.webp", "w": 520, "h": 320}, {"n": "u12.webp", "w": 520, "h": 419}, {"n": "u13.webp", "w": 520, "h": 405}, {"n": "u14.webp", "w": 520, "h": 346}, {"n": "u15.webp", "w": 292, "h": 520}, {"n": "u16.webp", "w": 512, "h": 512}, {"n": "u17.webp", "w": 512, "h": 512}, {"n": "u18.webp", "w": 512, "h": 512}, {"n": "u19.webp", "w": 512, "h": 512}, {"n": "u20.webp", "w": 512, "h": 512}, {"n": "u21.webp", "w": 512, "h": 512}, {"n": "u22.webp", "w": 512, "h": 512}, {"n": "u23.webp", "w": 512, "h": 512}, {"n": "u24.webp", "w": 512, "h": 512}, {"n": "u25.webp", "w": 512, "h": 512}, {"n": "u26.webp", "w": 512, "h": 512}, {"n": "u27.webp", "w": 512, "h": 512}, {"n": "u28.webp", "w": 512, "h": 512}, {"n": "u29.webp", "w": 512, "h": 512}, {"n": "u30.webp", "w": 512, "h": 512}, {"n": "u31.webp", "w": 235, "h": 512}, {"n": "u32.webp", "w": 512, "h": 512}, {"n": "u33.webp", "w": 512, "h": 512}, {"n": "u34.webp", "w": 512, "h": 512}, {"n": "u35.webp", "w": 512, "h": 512}, {"n": "u36.webp", "w": 512, "h": 512}, {"n": "u37.webp", "w": 512, "h": 512}, {"n": "u38.webp", "w": 512, "h": 512}, {"n": "u39.webp", "w": 512, "h": 512}, {"n": "u40.webp", "w": 512, "h": 512}, {"n": "u41.webp", "w": 512, "h": 512}, {"n": "u42.webp", "w": 512, "h": 512}, {"n": "u43.webp", "w": 512, "h": 512}, {"n": "u44.webp", "w": 512, "h": 512}, {"n": "u45.webp", "w": 512, "h": 512}, {"n": "u46.webp", "w": 512, "h": 512}, {"n": "u47.webp", "w": 512, "h": 512}, {"n": "u48.webp", "w": 512, "h": 512}, {"n": "u49.webp", "w": 512, "h": 512}, {"n": "u50.webp", "w": 512, "h": 512}, {"n": "u51.webp", "w": 512, "h": 512}, {"n": "u52.webp", "w": 512, "h": 512}, {"n": "u53.webp", "w": 512, "h": 512}, {"n": "u54.webp", "w": 512, "h": 512}, {"n": "u55.webp", "w": 512, "h": 512}, {"n": "u56.webp", "w": 512, "h": 512}, {"n": "u57.webp", "w": 512, "h": 512}, {"n": "u58.webp", "w": 512, "h": 512}, {"n": "u59.webp", "w": 512, "h": 512}, {"n": "u60.webp", "w": 512, "h": 512}, {"n": "u61.webp", "w": 512, "h": 512}, {"n": "u62.webp", "w": 512, "h": 512}, {"n": "u63.webp", "w": 235, "h": 512}, {"n": "u64.webp", "w": 512, "h": 512}, {"n": "u65.webp", "w": 512, "h": 512}, {"n": "u66.webp", "w": 512, "h": 512}, {"n": "u67.webp", "w": 512, "h": 512}, {"n": "u68.webp", "w": 512, "h": 512}, {"n": "u69.webp", "w": 512, "h": 512}, {"n": "u70.webp", "w": 512, "h": 512}, {"n": "u71.webp", "w": 512, "h": 512}];
+if(/[?&]nocam=1/.test(location.search))document.getElementById('nocam').hidden=false;
+var BADGES=['速報','衝撃','NEW','知らないと損!','急上昇','あなた限定'];
+var HINT=['気になるものを、タップで選ぶ。いらないものは、はじいて払う。','もっと、新しいものは？','',''];
+var T_P2=12,T_P3=20,T_P4=34,T_WHITE=40,T_END=44.2;
+var stage=document.getElementById('stage'),hud=document.getElementById('hud'),ptEl=document.getElementById('pt'),
+hint=document.getElementById('hint'),choice=document.getElementById('choice'),white=document.getElementById('white'),
+intro=document.getElementById('intro'),result=document.getElementById('result');
+var running=false,t0=0,nextSpawn=0,nextAuto=0,pts=0,nChosen=0,nSwipe=0,nAuto=0,phase=0,last={x:0,y:0,vx:0,vy:0,t:0,ahead:0};
+var cells=[],ci=0,drag=null,soundOn=true,ac=null,master=null,lastBlip=0,whiteOn=false;
+function rnd(a,b){return a+Math.random()*(b-a)}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function W(){return stage.clientWidth}function H(){return stage.clientHeight}
+LIST.forEach(function(it){var im=new Image();im.src='../ui/'+it.n});
+
+/* 音 */
+function initAudio(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.45;master.connect(ac.destination)}catch(e){ac=null}}
+function blip(kind){
+  if(!ac||!soundOn)return;var now=performance.now();if(now-lastBlip<45)return;lastBlip=now;
+  try{var o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+  var f=kind==='pick'?1175:kind==='auto'?660:kind==='urge'?494:880;
+  o.type=kind==='pick'?'sine':'triangle';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*1.5,n+.07);
+  g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.3,n+.01);g.gain.exponentialRampToValueAtTime(.0001,n+.17);
+  o.connect(g);g.connect(master);o.start(n);o.stop(n+.2)}catch(e){}
+}
+function vib(ms){try{if(navigator.vibrate)navigator.vibrate(ms)}catch(e){}}
+
+/* 配置 */
+function cellPos(){
+  if(ci>=cells.length){cells=[];for(var c=0;c<3;c++)for(var r=0;r<5;r++)cells.push([c,r]);shuffle(cells);ci=0}
+  var c=cells[ci++],w=W(),h=H();
+  return {x:(c[0]+.5)*w/3+rnd(-.25,.25)*w/3*1.6,y:(c[1]+.5)*h/5+rnd(-.3,.3)*h/5*1.6};
+}
+function spawn(x,y,opt){
+  opt=opt||{};var it=LIST[Math.floor(Math.random()*LIST.length)],w=W(),h=H();
+  var cw=w*rnd(.34,.56);if(phase>=3)cw*=rnd(.9,1.15);
+  var ch=cw*it.h/it.w;if(ch>h*.34){cw*=h*.34/ch;ch=h*.34}
+  if(cw<110){cw=110}
+  var el=document.createElement('div');el.className='card pop'+(phase>=2?' creep':'');
+  el.style.width=cw+'px';el.style.left=(x-cw/2)+'px';el.style.top=(y-ch/2)+'px';
+  el.style.setProperty('--r',rnd(-6,6).toFixed(1)+'deg');
+  if(phase>=1&&Math.random()<(phase>=2?.45:.25))el.setAttribute('data-b',BADGES[Math.floor(Math.random()*BADGES.length)]);
+  var inn=document.createElement('div');inn.className='in';var im=new Image();im.src='../ui/'+it.n;im.alt='';im.draggable=false;inn.appendChild(im);el.appendChild(inn);
+  el.addEventListener('animationend',function(e){if(e.animationName==='pop')el.classList.remove('pop')});
+  stage.appendChild(el);
+  var cards=stage.querySelectorAll('.card');if(cards.length>64)kill(cards[0]);
+  if(phase<3){el._ttl=setTimeout(function(){kill(el)},phase===1?5200:6200)}
+  if(phase>=2)blip(phase>=3?'urge':'notif');
+  return el;
+}
+function kill(el){if(!el||!el.parentNode)return;clearTimeout(el._ttl);el.style.animation='none';el.classList.add('out');setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el)},380)}
+function floatTxt(x,y,txt){var f=document.createElement('div');f.className='fl';f.textContent=txt;f.style.left=(x-24)+'px';f.style.top=(y-20)+'px';stage.appendChild(f);setTimeout(function(){f.remove()},850)}
+function ripple(x,y){var r=document.createElement('div');r.className='rip';r.style.left=x+'px';r.style.top=y+'px';stage.appendChild(r);setTimeout(function(){r.remove()},550)}
+function setPts(){ptEl.textContent='+'+pts+' pt'}
+function center(el){var b=el.getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}}
+
+/* 選ぶ・払う */
+function choose(el,auto){
+  if(!el||el.classList.contains('picked')||el.classList.contains('out'))return;
+  var c=center(el);el.classList.add('picked');clearTimeout(el._ttl);
+  pts+=10;setPts();floatTxt(c.x,c.y,'+10');blip(auto?'auto':'pick');
+  if(auto){nAuto++;ripple(c.x,c.y);vib(18)}else{nChosen++;vib(12)}
+  if(phase<3)setTimeout(function(){kill(el)},450);
+}
+function dismiss(el,dx,dy){
+  if(el.classList.contains('out'))return;clearTimeout(el._ttl);var c=center(el);
+  el.style.animation='none';el.classList.add('out');
+  var k=7;el.style.transform='translate('+dx*k+'px,'+dy*k+'px) rotate('+(dx>0?40:-40)+'deg)';
+  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el)},380);
+  nSwipe++;
+  if(phase>=3){setTimeout(function(){if(!running)return;var n=spawn(c.x,c.y);n.style.zIndex=9;if(Math.random()<.5)nextArrow(c.x+rnd(-40,40),c.y+rnd(40,110))},110)}
+}
+function nextArrow(x,y){
+  var a=document.createElement('div');a.className='nxt';a.textContent='▶ 次';a.style.left=(x-36)+'px';a.style.top=(y-22)+'px';
+  a.addEventListener('pointerdown',function(e){e.stopPropagation();pts+=10;setPts();nChosen++;blip('pick');vib(12);a.remove()});
+  stage.appendChild(a);setTimeout(function(){a.remove()},3200);
+}
+
+/* 入力 */
+stage.addEventListener('pointerdown',function(e){
+  if(!running)return;last.x=e.clientX;last.y=e.clientY;last.t=performance.now();
+  var c=e.target.closest&&e.target.closest('.card');
+  if(c){drag={el:c,x:e.clientX,y:e.clientY,done:false}}
+  else if(phase>=3){var n=spawn(e.clientX+last.vx*8,e.clientY+last.vy*8);n.style.zIndex=9;setTimeout(function(){choose(n,true)},380)}
+});
+stage.addEventListener('pointermove',function(e){
+  var now=performance.now(),dt=Math.max(1,now-last.t);
+  last.vx=(e.clientX-last.x)/dt*16;last.vy=(e.clientY-last.y)/dt*16;last.x=e.clientX;last.y=e.clientY;last.t=now;
+  if(running&&phase>=3&&e.buttons!==0&&now-last.ahead>420&&Math.hypot(last.vx,last.vy)>6){
+    last.ahead=now;var n=spawn(e.clientX+last.vx*9,e.clientY+last.vy*9);n.style.zIndex=9;setTimeout(function(){choose(n,true)},520)}
+  if(!drag||drag.done)return;
+  var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)>26){drag.done=true;dismiss(drag.el,dx,dy)}
+});
+function up(){if(drag&&!drag.done)choose(drag.el,false);drag=null}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',function(){drag=null});
+
+/* 進行 */
+function interval(t){
+  if(t<T_P2)return 1.15-.45*(t/T_P2);
+  if(t<T_P3)return .6-.3*((t-T_P2)/(T_P3-T_P2));
+  if(t<T_P4)return .35-.17*((t-T_P3)/(T_P4-T_P3));
+  return .09;
+}
+function setPhase(p){
+  phase=p;var h=HINT[p-1]||'';hint.textContent=h;hint.classList.toggle('on',!!h);
+  if(ac&&master){try{master.gain.linearRampToValueAtTime(.45+.12*p,ac.currentTime+1.2)}catch(e){}}
+}
+function loop(now){
+  if(!running)return;var t=(now-t0)/1000;
+  var p=t<T_P2?1:t<T_P3?2:t<T_P4?3:4;if(p!==phase)setPhase(p);
+  if(t>=T_P4&&!choice.classList.contains('on')&&!whiteOn)choice.classList.add('on');
+  if(t>=T_WHITE&&!whiteOn){whiteOn=true;white.style.transition='opacity 3.6s ease-in';white.style.opacity='1';hint.classList.remove('on');
+    if(ac&&master){try{master.gain.cancelScheduledValues(ac.currentTime);master.gain.setValueAtTime(master.gain.value,ac.currentTime);master.gain.linearRampToValueAtTime(0,ac.currentTime+1.8)}catch(e){}}}
+  if(t>=T_END){finish();return}
+  if(!whiteOn){
+    if(t>=nextSpawn){
+      var pos=phase>=2?cellPos():{x:rnd(.12,.88)*W(),y:rnd(.16,.84)*H()};
+      if(phase>=3&&Math.random()<.4&&last.t)pos={x:Math.max(30,Math.min(W()-30,last.x+last.vx*10+rnd(-50,50))),y:Math.max(30,Math.min(H()-30,last.y+last.vy*10+rnd(-50,50)))};
+      spawn(pos.x,pos.y);nextSpawn=t+interval(t);
+    }
+    if(phase>=3&&t>=nextAuto){
+      var cs=stage.querySelectorAll('.card:not(.picked):not(.out)');
+      if(cs.length)choose(cs[Math.floor(Math.random()*cs.length)],true);
+      nextAuto=t+(phase===3?.95-.5*((t-T_P3)/(T_P4-T_P3)):.3);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function finish(){
+  running=false;stage.innerHTML='';choice.classList.remove('on');hud.classList.remove('on');hint.classList.remove('on');
+  document.getElementById('s1').textContent=nChosen;document.getElementById('s2').textContent=nSwipe;document.getElementById('s3').textContent=nAuto;
+  var m=nAuto>0?'途中から、あなたの指は'+nAuto+'回、あなたが触れる前に選んでいました。':'今回は、最後まで自分の指で選べていました。それでも、画面は埋まりました。';
+  document.getElementById('msg').textContent=m;
+  result.classList.add('on');
+}
+function reset(){
+  stage.innerHTML='';pts=0;nChosen=0;nSwipe=0;nAuto=0;phase=0;whiteOn=false;cells=[];ci=0;drag=null;last={x:W()/2,y:H()/2,vx:0,vy:0,t:0,ahead:0};
+  setPts();white.style.transition='none';white.style.opacity='0';choice.classList.remove('on');result.classList.remove('on');
+}
+function start(){
+  initAudio();try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}
+  if(master){try{master.gain.cancelScheduledValues(0);master.gain.value=.45}catch(e){}}
+  reset();intro.classList.add('off');hud.classList.add('on');
+  running=true;t0=performance.now();nextSpawn=.4;nextAuto=T_P3;setPhase(1);requestAnimationFrame(loop);
+}
+document.getElementById('go').addEventListener('click',start);
+document.getElementById('again').addEventListener('click',function(){result.classList.remove('on');setTimeout(start,50)});
+var snd=document.getElementById('snd');
+snd.addEventListener('click',function(){soundOn=!soundOn;snd.textContent='音：'+(soundOn?'あり':'なし');snd.setAttribute('aria-pressed',soundOn)});
+window.__jump=function(s){t0-=s*1000};
+})();
+</script>
+</body>
+</html>

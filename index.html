@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0c0e">
+<title>あなたへのおすすめ — 体験</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<link rel="preload" href="bg_s.jpg" as="image">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+<!-- PCで開いたとき -->
+<section id="desktop" class="screen" hidden aria-labelledby="d-ttl">
+  <div class="desk">
+    <div class="eyebrow">映像作品『あなたへのおすすめ』の体験版</div>
+    <h1 id="d-ttl">あなたへの<br>おすすめ</h1>
+    <p class="lead">この体験は、スマホのカメラと傾きセンサーを使います。スマホで、下のQRコードを読み取って開いてください。</p>
+    <div class="qr" aria-label="このページのQRコード">
+      <img id="qr-img" src="assets/qr.png" alt="このページのQRコード" hidden>
+      <span id="qr-url"></span>
+    </div>
+    <p class="lead small">PCでは、カメラを使わない「2D版」を体験できます。</p>
+    <div class="row"><a class="btn" href="2d/">2D版で体験する</a></div>
+  </div>
+</section>
+
+<!-- 入口: 注意事項と許可 -->
+<section id="gate" class="screen" hidden aria-labelledby="g-ttl">
+  <div class="eyebrow">映像作品の体験版 / 約2分半</div>
+  <h1 id="g-ttl">あなたへの<br>おすすめ</h1>
+  <p class="lead">カメラ越しの景色に、あなたへの「おすすめ」が浮かびます。気になるものを、自分で選んでください。</p>
+  <div class="notice" role="group" aria-labelledby="n-ttl">
+    <h2 id="n-ttl">はじめる前に</h2>
+    <ul>
+      <li>立ち止まって、周りを確認してから始めてください。歩きながらは使えません。</li>
+      <li>周りに人や物、段差、車、水辺がない場所で使ってください。スマホを動かして体験します。会場の端や、壁際に立ってください。</li>
+      <li>約2分半です。画面が白くなる演出と、音が出ます。点滅はしません。</li>
+      <li>カメラの映像は、この端末の中だけで使います。保存も送信もしません。</li>
+      <li>気分が悪くなったら、すぐやめてください。</li>
+      <li>体験中は、画面の右上に「やめる」ボタンがあります。押すと、その場で終わります。</li>
+    </ul>
+    <label class="agree"><input type="checkbox" id="agree"> <span>確認しました</span></label>
+  </div>
+  <div class="row">
+    <button class="btn" id="start" type="button" disabled>カメラを許可して始める</button>
+  </div>
+  <p class="note">🎧 ヘッドホンをおすすめします。次に、カメラと傾きセンサーの許可を聞かれます。「許可」を選んでください。</p>
+  <p class="note" id="gate-msg" role="status"></p>
+</section>
+
+<!-- 体験の舞台: カメラ映像 + 情報UI -->
+<main id="stage" hidden aria-label="体験の画面">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="freeze" aria-hidden="true"></canvas>
+  <div id="field" aria-hidden="true"></div>
+  <div id="reticle" aria-hidden="true"></div>
+  <div id="hud"><span class="k">あなたの意思</span><span class="v" id="pt">+0 pt</span></div>
+  <div id="hint" role="status"></div>
+  <div id="choice" aria-hidden="true"><b>あなたが選びました</b><span>あなたの意思 +10pt</span></div>
+</main>
+
+<!-- 通知ダイアログ（物語の入口） -->
+<section id="notify" hidden aria-label="通知">
+  <div class="dialog" role="alertdialog" aria-labelledby="nt-1" aria-describedby="nt-2">
+    <p class="t" id="nt-1"><span>あなたへ新規のおすすめ</span><span>が一件あります</span></p>
+    <p class="s" id="nt-2">今すぐチェックしますか？</p>
+    <div class="btns">
+      <button type="button" id="n-close">閉じる</button>
+      <button type="button" id="n-check">チェックする</button>
+    </div>
+  </div>
+  <p class="sound-cue" aria-hidden="true">♪ 通知音</p>
+</section>
+
+<!-- ホワイトアウト -->
+<div id="white" hidden></div>
+
+<!-- 最後の選択 -->
+<section id="ending" hidden aria-live="polite">
+  <div id="dim"></div>
+  <p class="ask" id="ask">スマホを伏せてください</p>
+  <p class="sub" id="ask-sub"></p>
+  <button type="button" class="ghost dark" id="down-manual" hidden>伏せました</button>
+  <button type="button" id="banner" hidden>
+    <span class="app">おすすめ</span>
+    <span class="msg">あなたへのおすすめ：今見るべき夕焼けスポット TOP10</span>
+  </button>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="screen" hidden aria-live="polite" aria-labelledby="r-head">
+  <div class="eyebrow">体験おわり</div>
+  <h2 id="r-head"></h2>
+  <div class="stats" role="list">
+    <div class="stat" role="listitem"><b id="s-chosen">0</b><span>自分で選んだ数</span></div>
+    <div class="stat me" role="listitem"><b id="s-auto">0</b><span>指が勝手に選んだ数</span></div>
+    <div class="stat" role="listitem"><b id="s-dismissed">0</b><span>払った数</span></div>
+    <div class="stat half" role="listitem"><b id="s-wait">-</b><span id="s-wait-k">伏せるまでの時間</span></div>
+    <div class="stat half" role="listitem" id="s-down-box"><b id="s-down">-</b><span>伏せていた時間</span></div>
+  </div>
+  <p class="lead" id="r-q"></p>
+  <p class="lead">自分が情報を見ているのか。情報によって、見させられているのか。</p>
+  <div class="row"><button class="btn alt" id="again" type="button">もう一度</button></div>
+  <p class="cap">映像作品『あなたへのおすすめ』の体験版です。</p>
+</section>
+
+<button type="button" id="quit" hidden>やめる</button>
+<div id="toast" role="status" hidden></div>
+
+</body>
+</html>

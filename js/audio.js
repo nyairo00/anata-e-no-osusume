@@ -6,7 +6,7 @@
 
 import { WHITE_START, WHITE_SECONDS } from './timeline.js';
 
-/** 全体の音量（0〜1）。105秒で最大、白くなる4秒で0、以後は無音。 */
+/** 全体の音量（0〜1）。白くなり始めで最大、白くなる4秒で0、以後は無音。 */
 export function masterAt(t) {
   if (t <= WHITE_START) return 0.3 + 0.7 * Math.max(0, t) / WHITE_START;
   if (t >= WHITE_START + WHITE_SECONDS) return 0;

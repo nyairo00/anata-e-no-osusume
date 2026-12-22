@@ -212,20 +212,6 @@ export class CardField {
     return best;
   }
 
-  /** 勝手に1枚選ぶ。near があれば、その方向に近いものを優先。 */
-  autoPick(near = null) {
-    const cand = [...this.cards.values()].filter((c) => !c.out && !c.picked && c.vis && c.sx > 0 && c.sy > 0);
-    if (!cand.length) return null;
-    let c = cand[Math.floor(this.rand() * cand.length)];
-    if (near) {
-      const dy = (k) => { const x = k.dir.yaw - near.yaw; return Math.atan2(Math.sin(x), Math.cos(x)); };
-      const d = (k) => Math.hypot(dy(k), k.dir.pitch - near.pitch);
-      c = cand.reduce((a, b) => (d(a) <= d(b) ? a : b));
-    }
-    this.select(c.id, 'auto');
-    return c.id;
-  }
-
   /** 〈▶次〉の矢印。タップすると「選んだ」扱い。 */
   nextArrow(x, y) {
     if (!this.root) return;

@@ -6,8 +6,9 @@ import { mountNotify } from './notify.js';
 import { createView, wrapAngle } from './view.js';
 import { dirToScreen, halfFovX } from './projection.js';
 import { CardField } from './cards.js';
+import { AutoCursor } from './cursor.js';
 import { Stats, resultCopy } from './stats.js';
-import { chapterAt, spawnInterval, autoInterval, leadChance, cardLife, wallFraction, WHITE_START, WHITE_SECONDS } from './timeline.js';
+import { chapterAt, spawnInterval, autoInterval, AUTO_START, leadChance, cardLife, wallFraction, WHITE_START, WHITE_SECONDS } from './timeline.js';
 import { createAudio, masterAt } from './audio.js';
 import { IMAGES } from './images.js';
 
@@ -167,11 +168,10 @@ function enterChapter(ch) {
     setupSurround();
   } else if (ch === 'c3') {
     if (!run.surround) setupSurround();
-    field.set({ ttl: Infinity, keepPicked: true, badgeRate: 0.5, size: 1.1, interrupt: true, wide: 0.6 });
+    field.set({ ttl: Infinity, keepPicked: true, badgeRate: 0.5, size: 1.1, interrupt: true, wide: 0 });
     field.cap = 700;      // もう減らさない。壁（約300枚）が埋まり、その上にも積もる
     field.keepAll();      // 第2章から残っているカードも、消えなくなる
     run.wallSize = field.buildWall();
-    run.nextAuto = Math.min(run.nextAuto, 86);
     hint('');
     $('choice').classList.add('on');
   } else if (ch === 'white') {
@@ -195,7 +195,7 @@ function setupSurround() {
   field.set({ ttl: 4.2, badgeRate: 0.45, size: 1, interrupt: true, wide: 0.5 });
   run.surround = true;
   run.prevLook = { ...run.view.get() };
-  run.nextAuto = 50; run.nextArrow = 46;
+  run.nextArrow = clock.now() + 6;
   hint('周りを、ゆっくり見回してみてください。', 7000);
 }
 
@@ -210,6 +210,17 @@ function spawnBlip(t, hz) {
   sfx.blip(hz);
 }
 
+/** カーソルがひとりでに動き、UIを選んでいく。いまの画面座標を返す（照準もここになる）。 */
+function moveCursor(t, v, ch) {
+  const r = $('reticle');
+  if (!run.cursor) { run.cursor = new AutoCursor(); r.classList.add('auto'); }
+  // 〈あなたが選びました〉の下に隠れるカードは狙わない
+  const avoid = ch === 'c3' ? { x0: 0, x1: v.w, y0: v.h * 0.46 - 90, y1: v.h * 0.46 + 90 } : null;
+  const p = run.cursor.update(t, run.field, v, autoInterval(t), avoid);
+  r.style.transform = `translate(${p.x - v.w / 2}px,${p.y - v.h / 2}px)`;
+  return p;
+}
+
 /** 第3章: 360度の壁を、だんだん速く埋めていく。埋まったあとも、上に積もり続ける。 */
 function growWall(t, look) {
   const { field } = run;
@@ -219,6 +230,8 @@ function growWall(t, look) {
     field.addToWall(Math.random() < 0.3 ? look : null); // 見ている画面も、ほどよく埋まっていくように
     spawnBlip(t, 494);
   }
+  // 目の前にも出し続ける（カーソルが選ぶものが、最後まで尽きないように）
+  if (t >= (run.nextFront ?? 0)) { field.spawn(null); run.nextFront = t + 0.3; }
   if (!field.slots.length && t >= run.nextSpawn) {
     field.spawnAhead(anywhere(look));
     spawnBlip(t, 494);
@@ -241,8 +254,8 @@ function loop(now) {
       run.field.spawn(run.field.count() === 0 && t < 8 ? { yaw: look.yaw + 0.05, pitch: look.pitch - 0.03 } : null);
       run.nextSpawn = t + spawnInterval(t);
     }
-    if (t > 15) run.field.set({ badgeRate: 0.25 });
-    if (t > 26 && !run.saidMore) { run.saidMore = true; hint('もっと、新しいものは？', 4000); }
+    if (t > 10) run.field.set({ badgeRate: 0.25 });
+    if (t > 18 && !run.saidMore) { run.saidMore = true; hint('もっと、新しいものは？', 4000); }
   }
   sfx.setMaster(masterAt(t));
   if (ch === 'white') {
@@ -272,9 +285,12 @@ function loop(now) {
       const lp = dirToScreen(lead, look, v);
       const lx = lp.visible ? lp.x : v.w / 2, ly = lp.visible ? lp.y : v.h / 2;
       run.field.nextArrow(Math.max(60, Math.min(v.w - 60, lx + 30)), Math.max(120, Math.min(v.h - 120, ly + 90)));
-      run.nextArrow = t + 4.5;
+      run.nextArrow = t + 3.5;
     }
-    if (t >= run.nextAuto) { run.field.autoPick(look); run.nextAuto = t + autoInterval(t); }
+    if (t >= AUTO_START) {
+      run.field.update(dt, look, t, moveCursor(t, v, ch));
+      return;
+    }
   }
   run.field.update(dt, look, t);
 }
@@ -415,7 +431,7 @@ function stopRun() {
   run.field.clear();
   $('freeze').classList.remove('on');
   $('reticle').style.transform = '';
-  $('reticle').classList.remove('off');
+  $('reticle').classList.remove('off', 'auto');
   $('choice').classList.remove('on');
   $('white').style.opacity = '0';
   sfx.stopAll();

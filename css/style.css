@@ -81,6 +81,8 @@ h1{margin:0;font-size:clamp(40px,13vw,64px);line-height:1.12;font-weight:900;let
   border:3px solid rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(0,0,0,.25),inset 0 0 0 2px rgba(0,0,0,.25);pointer-events:none;z-index:6;
   transition:opacity .4s}
 #reticle::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
+#reticle.auto{z-index:31;border-color:var(--accent);background:rgba(255,255,255,.35)}
+#reticle.auto::after{background:var(--accent)}
 #reticle.off{opacity:0}
 
 #hud{position:absolute;left:0;right:0;top:0;z-index:20;display:flex;gap:8px;align-items:center;

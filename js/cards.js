@@ -9,6 +9,11 @@ const PICK_LINGER = 0.45; // 選んだカードが残る秒数
 const OUT_SECONDS = 0.35;
 const AIM_PX = 110;       // 照準からこの距離以内のカードを狙える
 
+// 360度の壁（第3章）: 全方向を、ほぼ正方形のマスに分け、1マスに1枚ずつ置く
+const CELL = 0.22;        // マスの大きさ（ラジアン）
+const WALL_MARGIN = 1.16; // マスより大きくして重ねる（傾き・ずれの分も含めて、隙間を作らない）
+const WALL_ASPECT = 1.5;  // 細長すぎる画像は、となりを隠しすぎるので壁には使わない
+
 let seq = 0;
 
 export class CardField {
@@ -31,6 +36,8 @@ export class CardField {
     this.view = { yaw: 0, pitch: 0 };
     this.t = 0;
     this.bag = [];
+    this.wallBag = [];
+    this.slots = [];  // 壁の、まだ埋まっていないマス
     // 章ごとに main.js が変える設定
     this.cfg = { ttl: 5.2, badgeRate: 0, size: 1, keepPicked: false, interrupt: false, wide: 0.35 };
     this.drag = null;
@@ -43,12 +50,52 @@ export class CardField {
 
   #rnd(a, b) { return a + (b - a) * this.rand(); }
 
-  #pickImage() {
-    if (!this.bag.length) {
-      this.bag = this.images.map((_, i) => i);
-      for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
+  #shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  #pickImage(wall = false) {
+    const key = wall ? 'wallBag' : 'bag';
+    if (!this[key].length) {
+      const ok = ({ w, h }) => !wall || (w / h <= WALL_ASPECT && h / w <= WALL_ASPECT);
+      const all = this.images.filter(ok);
+      this[key] = this.#shuffle([...(all.length ? all : this.images)]);
     }
-    return this.images[this.bag.pop()];
+    return this[key].pop();
+  }
+
+  /** すでに出ているカードも、時間で消えないようにする */
+  keepAll() { for (const c of this.cards.values()) if (!c.out) c.ttl = Infinity; }
+
+  /** 壁のマスを用意する。真上・真下も含めた全方向。マスの数を返す。 */
+  buildWall() {
+    this.slots = [];
+    const rows = Math.ceil(Math.PI / CELL), dp = Math.PI / rows;
+    for (let r = 0; r < rows; r++) {
+      const pitch = -Math.PI / 2 + (r + 0.5) * dp;
+      // その段でいちばん太いところ（水平に近い側の端）で数える
+      const wide = Math.cos(Math.max(0, Math.abs(pitch) - dp / 2));
+      const n = Math.max(3, Math.ceil(2 * Math.PI * wide / CELL));
+      const off = this.rand();
+      for (let i = 0; i < n; i++) this.slots.push({ yaw: (i + off) / n * 2 * Math.PI - Math.PI, pitch });
+    }
+    this.#shuffle(this.slots);
+    return this.slots.length;
+  }
+
+  /**
+   * 壁の空いているマスに1枚置く。もう空きがなければ null。
+   * near を渡すと、その方向の画面の中に空きがあるとき、そこを優先する。
+   */
+  addToWall(near = null) {
+    if (!this.slots.length) return null;
+    const vp = this.vp();
+    let i = -1;
+    if (near) i = this.slots.findIndex((s) => { const p = dirToScreen(s, near, vp); return p.visible && p.x > 0 && p.x < vp.w && p.y > 0 && p.y < vp.h; });
+    if (i < 0) i = this.slots.length - 1;
+    const [slot] = this.slots.splice(i, 1);
+    return this.#add({ ...slot }, vp, { wall: true });
   }
 
   /** 視線の近く（dirNear が null なら、いまの視線のまわり）にカードを出す。 */
@@ -82,24 +129,31 @@ export class CardField {
     // （すぐ消さずに、ふっと消す。たくさんのカードが一度に消えて、ちらつかないように）
     for (let i = 0; i <= live.length - this.cap; i++) this.#out(live[i]);
 
-    const img = this.#pickImage();
-    let w = vp.w * this.#rnd(0.34, 0.5) * this.cfg.size;
-    let h = w * img.h / img.w;
-    if (h > vp.h * 0.32) { w *= vp.h * 0.32 / h; h = vp.h * 0.32; }
-    w = Math.max(w, 104);
+    const img = this.#pickImage(extra.wall);
+    let w;
+    if (extra.wall) {
+      const px = CELL * (vp.h / 2) / Math.tan(vp.fovY / 2) * WALL_MARGIN; // 短いほうの辺が、マスを覆う長さ
+      w = Math.max(px, px * img.w / img.h);
+    } else {
+      w = vp.w * this.#rnd(0.34, 0.5) * this.cfg.size;
+      const h = w * img.h / img.w;
+      if (h > vp.h * 0.32) w *= vp.h * 0.32 / h;
+      w = Math.max(w, 104);
+    }
+    const rot = extra.wall ? this.#rnd(-3, 3) : this.#rnd(-6, 6);
     const id = 'c' + (++seq);
     const card = {
-      id, dir, born: this.t, w, ttl: this.cfg.ttl, picked: false, pickedAt: 0, out: false, outAt: 0,
+      id, dir, born: this.t, w, h: w * img.h / img.w, rot, ttl: this.cfg.ttl, life: this.cfg.ttl === Infinity ? 6 : this.cfg.ttl, picked: false, pickedAt: 0, out: false, outAt: 0,
       fx: 0, fy: 0, vx: 0, vy: 0, sx: -1e4, sy: -1e4, vis: false, el: null, ...extra,
     };
     if (this.root) {
       const doc = this.root.ownerDocument;
       const el = doc.createElement('div');
-      el.className = 'card';
+      el.className = extra.wall ? 'card wall' : 'card';
       el.dataset.id = id;
       el.style.width = w + 'px';
       el.style.visibility = 'hidden';
-      el.style.setProperty('--r', this.#rnd(-6, 6).toFixed(1) + 'deg');
+      el.style.setProperty('--r', rot.toFixed(1) + 'deg');
       if (this.rand() < this.cfg.badgeRate) el.dataset.b = BADGES[Math.floor(this.rand() * BADGES.length)];
       const inn = doc.createElement('div');
       inn.className = 'in';
@@ -136,7 +190,11 @@ export class CardField {
     if (this.cfg.interrupt) {
       // 払っても、すぐ別のカードが割り込む
       const dir = c.dir;
-      setTimeout(() => { if (this.cfg.interrupt) this.spawnAhead({ yaw: dir.yaw + this.#rnd(-0.08, 0.08), pitch: dir.pitch + this.#rnd(-0.06, 0.06) }); }, 120);
+      setTimeout(() => {
+        if (!this.cfg.interrupt) return;
+        if (c.wall) this.#add(dir, this.vp(), { wall: true }); // 壁は、同じ場所をすぐ埋め直す
+        else this.spawnAhead({ yaw: dir.yaw + this.#rnd(-0.08, 0.08), pitch: dir.pitch + this.#rnd(-0.06, 0.06) });
+      }, 120);
     }
     return true;
   }
@@ -199,13 +257,21 @@ export class CardField {
       }
       const p = dirToScreen(c.dir, view, vp);
       // 近づいてくる: 時間とともに少しずつ大きく
-      const life = c.ttl === Infinity ? 6 : c.ttl;
-      const s = 0.85 + 0.45 * Math.min(1, age / life);
-      c.sx = p.x; c.sy = p.y; c.vis = p.visible; c.s = s;
+      const grow = Math.min(1, age / c.life);
+      // 壁: 画面の端では間隔が広がって写るので、その分だけ大きくする
+      const s = c.wall ? (1 + 0.12 * grow) * Math.min(3, 1 / (p.scale * p.scale || 1)) : 0.85 + 0.45 * grow;
+      // 画面にかからないカードは描かない（何百枚あっても重くならないように）
+      const reach = Math.hypot(c.w, c.h) * s / 2 + 40;
+      const vis = p.visible && p.x > -reach && p.x < vp.w + reach && p.y > -reach && p.y < vp.h + reach;
+      c.sx = p.x; c.sy = p.y; c.s = s;
       if (c.el) {
-        c.el.style.visibility = p.visible ? 'visible' : 'hidden';
-        if (p.visible) c.el.style.transform = `translate3d(${p.x + c.fx}px,${p.y + c.fy}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`;
+        if (vis !== c.vis) {
+          c.el.style.visibility = vis ? 'visible' : 'hidden';
+          if (!vis) c.el.style.transform = 'none';
+        }
+        if (vis) c.el.style.transform = `translate3d(${p.x + c.fx}px,${p.y + c.fy}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`;
       }
+      c.vis = vis;
     }
     if (this.root) {
       const aim = this.aimed();
@@ -213,7 +279,7 @@ export class CardField {
     }
   }
 
-  clear() { for (const c of [...this.cards.values()]) this.#remove(c); this.drag = null; }
+  clear() { for (const c of [...this.cards.values()]) this.#remove(c); this.slots = []; this.drag = null; }
 
   #out(c) {
     c.out = true; c.outAt = this.t;

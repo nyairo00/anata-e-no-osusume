@@ -7,7 +7,7 @@ import { createView, wrapAngle } from './view.js';
 import { dirToScreen, halfFovX } from './projection.js';
 import { CardField } from './cards.js';
 import { Stats, resultCopy } from './stats.js';
-import { chapterAt, spawnInterval, autoInterval, WHITE_START, WHITE_SECONDS } from './timeline.js';
+import { chapterAt, spawnInterval, autoInterval, leadChance, cardLife, wallFraction, WHITE_START, WHITE_SECONDS } from './timeline.js';
 import { createAudio, masterAt } from './audio.js';
 import { IMAGES } from './images.js';
 
@@ -168,7 +168,9 @@ function enterChapter(ch) {
   } else if (ch === 'c3') {
     if (!run.surround) setupSurround();
     field.set({ ttl: Infinity, keepPicked: true, badgeRate: 0.5, size: 1.1, interrupt: true, wide: 0.6 });
-    field.cap = 96; // 周り360°を埋めるので、上限を広げる
+    field.cap = 700;      // もう減らさない。壁（約300枚）が埋まり、その上にも積もる
+    field.keepAll();      // 第2章から残っているカードも、消えなくなる
+    run.wallSize = field.buildWall();
     run.nextAuto = Math.min(run.nextAuto, 86);
     hint('');
     $('choice').classList.add('on');
@@ -189,6 +191,7 @@ function setupSurround() {
   const { field } = run;
   hideToast();
   field.clear();
+  field.cap = 120;
   field.set({ ttl: 4.2, badgeRate: 0.45, size: 1, interrupt: true, wide: 0.5 });
   run.surround = true;
   run.prevLook = { ...run.view.get() };
@@ -198,8 +201,30 @@ function setupSurround() {
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 /** 周りのどこか（横や後ろも含む）の方向 */
-const anywhere = (look) => ({ yaw: look.yaw + rnd(-Math.PI, Math.PI), pitch: rnd(-0.5, 0.6) });
+const anywhere = (look) => ({ yaw: look.yaw + rnd(-Math.PI, Math.PI), pitch: rnd(-0.6, 0.7) });
 
+/** 出現の音。速くなっても、音が重なってうるさくならないように間引く。 */
+function spawnBlip(t, hz) {
+  if (t < (run.nextBlip ?? 0)) return;
+  run.nextBlip = t + 0.13;
+  sfx.blip(hz);
+}
+
+/** 第3章: 360度の壁を、だんだん速く埋めていく。埋まったあとも、上に積もり続ける。 */
+function growWall(t, look) {
+  const { field } = run;
+  const want = Math.ceil(run.wallSize * wallFraction(t));
+  // 1フレームに出す数を抑えて、カクつかないようにする
+  for (let i = 0; i < 8 && field.slots.length && run.wallSize - field.slots.length < want; i++) {
+    field.addToWall(Math.random() < 0.3 ? look : null); // 見ている画面も、ほどよく埋まっていくように
+    spawnBlip(t, 494);
+  }
+  if (!field.slots.length && t >= run.nextSpawn) {
+    field.spawnAhead(anywhere(look));
+    spawnBlip(t, 494);
+    run.nextSpawn = t + spawnInterval(t);
+  }
+}
 
 function loop(now) {
   if (!run) return;
@@ -223,6 +248,7 @@ function loop(now) {
   if (ch === 'white') {
     // ゆっくり白くなる（約4秒、点滅しない）。時計で動かすので、一時停止にも従う。
     $('white').style.opacity = String(Math.min(1, (t - WHITE_START) / WHITE_SECONDS));
+    if (!run.whiteDone) run.field.update(dt, look, t); // 白くなる間も、見回すと周りが動く
     if (t >= WHITE_START + WHITE_SECONDS && !run.whiteDone) { run.whiteDone = true; afterWhite(); }
     if (run.ending) endingTick(t);
     return;
@@ -232,12 +258,14 @@ function loop(now) {
     const lead = { yaw: look.yaw + wrapAngle(look.yaw - run.prevLook.yaw) * 8, pitch: look.pitch + (look.pitch - run.prevLook.pitch) * 8 };
     run.prevLook = { ...look };
     const v = vp();
-    if (t >= run.nextSpawn) {
-      if (Math.random() < 0.7) run.field.spawnAhead(lead);
-      else run.field.spawn(null);
-      // 第3章: 見ていない横や後ろにも積もっていき、どこを向いてもUIがある
-      if (ch === 'c3') run.field.spawnAhead(anywhere(look));
-      sfx.blip(ch === 'c3' ? 494 : 880);
+    if (ch === 'c3') growWall(t, look);
+    else if (t >= run.nextSpawn) {
+      // はじめは視線の先に、終盤ほど画面のあちこちや、横・後ろにも出る。だんだん長く残る
+      run.field.set({ ttl: cardLife(t) });
+      if (Math.random() < leadChance(t)) run.field.spawnAhead(lead);
+      else if (Math.random() < 0.5) run.field.spawn(null);
+      else run.field.spawnAhead(anywhere(look));
+      spawnBlip(t, 880);
       run.nextSpawn = t + spawnInterval(t);
     }
     if (t >= run.nextArrow) {
@@ -452,6 +480,8 @@ onQuit(() => {
 window.__t = () => clock.now();
 window.__jump = (s) => clock.jump(s);
 window.__view = () => run?.view.get() ?? null;
+// 壁の、まだ埋まっていないマスの数
+window.__wall = () => (run?.wallSize ? run.field.slots.length : null);
 // 視界の外（横・後ろ）に浮かんでいるカードの数
 window.__around = () => {
   if (!run) return 0;
